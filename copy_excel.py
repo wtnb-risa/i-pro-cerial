@@ -7,6 +7,7 @@
 # ===========================================
 
 import os
+import glob
 import sys
 from typing import List, Any, Optional, Tuple, Set
 
@@ -21,7 +22,6 @@ from openpyxl.utils.cell import range_boundaries
 SOURCE_DIR = r"C:\Users\7075688\Box\7075688\test\①i-PRO_GSOL向け出荷シリアル"
 DEFAULT_OUTDIR = r"C:\Users\7075688\Box\7075688\test\ipro"
 
-SOURCE_FILENAME = "i-PRO_GSOL向け出荷シリアル_20260410.xlsx"
 OUTPUT_FILENAME = "i-pro出荷シリアル.xlsx"
 
 SOURCE_SHEET_NAME = "Trackingserial"
@@ -32,7 +32,7 @@ DEST_SHEET_NAME = "Sheet1"
 PREFERRED_SOURCE_TABLE_NAME = "Trackingserial_1"
 
 # ヘッダーとして不要（転記しない）列名
-EXCLUDE_HEADERS: Set[str] = {"Trackingserial_1"}
+EXCLUDE_COLUMN_HEADERS: Set[str] = {"Trackingserial_1"}
 
 
 def eprint(*args, **kwargs):
@@ -94,7 +94,7 @@ def read_values_from_table(ws: Worksheet, table_obj: Any) -> List[List[Any]]:
     Excelテーブルを Table.ref の範囲で読み出す。
     - headerRowCount 分だけ先頭行をスキップ
     - totalsRowCount があれば末尾行を除外
-    - EXCLUDE_HEADERS に一致する列名は除外（転記しない）
+    - EXCLUDE_COLUMN_HEADERS に一致する列名は除外（転記しない）
     """
     if not getattr(table_obj, "ref", None):
         return []
@@ -131,7 +131,7 @@ def read_values_from_table(ws: Worksheet, table_obj: Any) -> List[List[Any]]:
         if h_str == "":
             # 空ヘッダー列は基本的に不要（必要ならここを変える）
             continue
-        if h_str in EXCLUDE_HEADERS:
+        if h_str in EXCLUDE_COLUMN_HEADERS:
             continue
         keep_indices.append(i)
 
@@ -161,7 +161,7 @@ def read_values_from_table(ws: Worksheet, table_obj: Any) -> List[List[Any]]:
 def read_source_values_fallback(ws: Worksheet) -> List[List[Any]]:
     """
     テーブルが無い場合の読み込み。
-    1行目をヘッダーとみなし、EXCLUDE_HEADERS の列を除外して読み込む。
+    1行目をヘッダーとみなし、EXCLUDE_COLUMN_HEADERS の列を除外して読み込む。
     """
     last_row = find_last_data_row(ws)
     if last_row < 2:
@@ -185,7 +185,7 @@ def read_source_values_fallback(ws: Worksheet) -> List[List[Any]]:
         h_str = "" if h is None else str(h).strip()
         if h_str == "":
             continue
-        if h_str in EXCLUDE_HEADERS:
+        if h_str in EXCLUDE_COLUMN_HEADERS:
             continue
         keep_indices.append(i)
 
@@ -263,6 +263,7 @@ def find_last_data_row_in_dest(ws: Worksheet) -> int:
 # ==========================================================
 # コピー先Excelへ追記（既存のみ／新規作成どちらも可能）
 # ==========================================================
+# 毎回 open / closeでOKのため下記コードで現状OK
 def append_values_to_dest(dest_path: str, sheet_name: str, rows: List[List[Any]]) -> None:
     if not rows:
         print("コピー元データが0件のため、処理を終了します")
@@ -278,12 +279,17 @@ def append_values_to_dest(dest_path: str, sheet_name: str, rows: List[List[Any]]
         ensure_single_sheet(wb, sheet_name)
         start_row = 1
 
-    # 速度と可読性のため append を使用（列数は rows 側で揃える）
-    # start_row が 1 以外の場合は append だと末尾になるので、行番号指定で書く
+    # データ書き込み
     r = start_row
     for row_vals in rows:
         for c, v in enumerate(row_vals, start=1):
-            ws.cell(row=r, column=c).value = v
+            cell = ws.cell(row=r, column=c)
+
+            # ★ A列だけ日付書式を設定
+            if c == 1:
+                cell.number_format = 'yyyy/mm/dd'
+
+            cell.value = v
         r += 1
 
     wb.save(dest_path)
@@ -291,30 +297,27 @@ def append_values_to_dest(dest_path: str, sheet_name: str, rows: List[List[Any]]
     print(f"出力完了: {dest_path}")
 
 
+
 # ==========================================================
-# メイン処理
+# メイン処理（フォルダ内の全ファイル処理）
 # ==========================================================
 def main() -> int:
-    source_path = os.path.join(SOURCE_DIR, SOURCE_FILENAME)
-    print(source_path)
+    # ★ フォルダ内の全xlsx取得
+    source_files = glob.glob(os.path.join(SOURCE_DIR, "*.xlsx"))
 
-    if not os.path.isfile(source_path):
-        eprint(f"コピー元ファイルが存在しません: {source_path}")
-        return 1
+    if not source_files:
+        eprint(f"コピー元ファイルが存在しません: {SOURCE_DIR}")
 
     dest_path = os.path.join(DEFAULT_OUTDIR, OUTPUT_FILENAME)
 
-    # ★現行仕様：転記先は「既存ファイルのみ」ならここで止める
-    # 新規作成も許容するなら、このチェックは削除してください（レビューにコメントあり）
-    if not os.path.isfile(dest_path):
-        eprint(f"転記先ファイルが存在しないため処理を終了します: {dest_path}")
-        return 2
+    # ★ 全ファイルを順番に処理
+    for source_path in source_files:
+        print(f"処理中: {source_path}")
 
-    rows = read_source_values(source_path, SOURCE_SHEET_NAME)
-    append_values_to_dest(dest_path, DEST_SHEET_NAME, rows)
+        rows = read_source_values(source_path, SOURCE_SHEET_NAME)
+        append_values_to_dest(dest_path, DEST_SHEET_NAME, rows)
 
     print("正常に終了しました")
-    return 0
 
 
 if __name__ == "__main__":
