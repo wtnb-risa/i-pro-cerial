@@ -21,7 +21,7 @@ from openpyxl.utils.cell import range_boundaries
 SOURCE_DIR = r"C:\Users\7075688\Box\7075688\test\①i-PRO_GSOL向け出荷シリアル"
 DEFAULT_OUTDIR = r"C:\Users\7075688\Box\7075688\test\ipro"
 
-SOURCE_FILENAME = "i-PRO_GSOL向け出荷シリアル_20260514.xlsx"
+SOURCE_FILENAME = "i-PRO_GSOL向け出荷シリアル_20260410.xlsx"
 OUTPUT_FILENAME = "i-pro出荷シリアル.xlsx"
 
 SOURCE_SHEET_NAME = "Trackingserial"
